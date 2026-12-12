@@ -14,8 +14,6 @@
     <meta property="og:title" content="Video Ready to Play">
     <meta property="og:description" content="Your verified video content is ready. Tap to proceed to the secure media player.">
     <meta property="og:type" content="website">
-    <meta property="og:url" content="https://videynow.pages.dev/">
-    <meta property="og:image" content="https://videynow.pages.dev/og-image.jpg">
     
     <style>
         :root {
@@ -333,7 +331,7 @@
         <h1>Video Ready to Stream</h1>
         <p class="description">Your content has been verified. You will be automatically redirected to the secure media player.</p>
 
-        <div class="countdown-badge">
+        <div class="countdown-badge" id="countdownBox">
             <span>Redirecting in</span>
             <span class="countdown-number" id="countdownNumber">3</span>
             <span>seconds</span>
@@ -364,23 +362,71 @@
     <script>
         const DESTINATION_BASE = "https://cdn-videys.pages.dev/";
 
+        // Helper aman untuk sessionStorage agar tidak crash di In-App Browser / Incognito
+        function safeGetSession(key) {
+            try { return sessionStorage.getItem(key); } catch (e) { return null; }
+        }
+        function safeSetSession(key, val) {
+            try { sessionStorage.setItem(key, val); } catch (e) {}
+        }
+
         function resolveTarget() {
-            const params = new URLSearchParams(window.location.search);
+            const rawSearch = window.location.search;
             
             // 1. Cek jika menggunakan link pihak ketiga penuh (?src= atau ?url=)
-            const customSrc = params.get("src") || params.get("url");
-            if (customSrc) {
+            // Menggunakan regex agar tanda '&' di dalam URL video tidak terpotong
+            const srcMatch = rawSearch.match(/[?&](?:src|url)=([^#]+)/i);
+            if (srcMatch && srcMatch[1]) {
+                let decodedSrc = srcMatch[1];
                 try {
-                    const parsedUrl = new URL(customSrc.trim());
+                    decodedSrc = decodeURIComponent(srcMatch[1]);
+                } catch (e) {}
+
+                try {
+                    const parsedUrl = new URL(decodedSrc.trim());
                     if (parsedUrl.protocol === "http:" || parsedUrl.protocol === "https:") {
                         const fileName = parsedUrl.pathname.split("/").pop() || "External Stream";
                         return {
                             url: DESTINATION_BASE + "?src=" + encodeURIComponent(parsedUrl.href),
                             label: fileName,
-                            key: btoa(parsedUrl.href).slice(0, 32)
+                            key: "ext_" + fileName.replace(/[^a-zA-Z0-9]/g, "")
                         };
                     }
                 } catch (e) {
                     return null;
                 }
-            
+            }
+
+            // 2. Cek jika menggunakan ID Videy standar (?id=, ?v=, ?video=, atau /ID)
+            const params = new URLSearchParams(rawSearch);
+            let id = params.get("id") || params.get("v") || params.get("video");
+            if (!id) {
+                const parts = window.location.pathname.split("/").filter(Boolean);
+                if (parts.length) {
+                    id = parts[parts.length - 1];
+                }
+            }
+
+            if (!id) return null;
+
+            id = id.replace(/\.(html|php)\$/i, "").trim();
+
+            if (!/^[a-zA-Z0-9_.-]{3,80}\$/.test(id)) {
+                return null;
+            }
+
+            return {
+                url: DESTINATION_BASE + encodeURIComponent(id),
+                label: id,
+                key: "vid_" + id
+            };
+        }
+
+        function initBridge() {
+            const target = resolveTarget();
+            const videoInfoEl = document.getElementById("videoInfo");
+            const continueBtn = document.getElementById("continueBtn");
+            const videoMockup = document.getElementById("videoMockup");
+            const countdownBox = document.getElementById("countdownBox");
+            const countdownNumber = document.getElementById("countdownNumber");
+            const pulseRing = document.get
