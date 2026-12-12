@@ -362,17 +362,9 @@
     <script>
         const DESTINATION_BASE = "https://cdn-videys.pages.dev/";
 
-        function safeGetSession(key) {
-            try { return sessionStorage.getItem(key); } catch (e) { return null; }
-        }
-        function safeSetSession(key, val) {
-            try { sessionStorage.setItem(key, val); } catch (e) {}
-        }
-
         function resolveTarget() {
             const rawSearch = window.location.search;
             
-            // Skenario 1: Parameter ?src= atau ?url= (contoh: ?src=https://cdn.baddiehub.com/SzDBD.mp4)
             const srcMatch = rawSearch.match(/[?&](?:src|url)=([^#]+)/i);
             if (srcMatch && srcMatch[1]) {
                 let decodedSrc = srcMatch[1];
@@ -385,10 +377,8 @@
                     if (parsedUrl.protocol === "http:" || parsedUrl.protocol === "https:") {
                         const fileName = parsedUrl.pathname.split("/").pop() || "External Stream";
                         return {
-                            // Menghasilkan: https://cdn-videys.pages.dev/?src=https://cdn.baddiehub.com/SzDBD.mp4
                             url: DESTINATION_BASE + "?src=" + parsedUrl.href,
-                            label: fileName,
-                            key: "ext_" + fileName.replace(/[^a-zA-Z0-9]/g, "")
+                            label: fileName
                         };
                     }
                 } catch (e) {
@@ -396,7 +386,6 @@
                 }
             }
 
-            // Skenario 2: Path atau ID Videy (contoh: /HTBkKBG01.mp4 atau /HTBkKBG01)
             const params = new URLSearchParams(rawSearch);
             let id = params.get("id") || params.get("v") || params.get("video");
             
@@ -409,7 +398,6 @@
 
             if (!id) return null;
 
-            // Hanya hapus .html atau .php, biarkan .mp4 tetap utuh!
             id = id.replace(/\.(html|php)$/i, "").trim();
 
             if (id === "index" || !/^[a-zA-Z0-9_.-]{3,80}$/.test(id)) {
@@ -417,10 +405,8 @@
             }
 
             return {
-                // Menghasilkan: https://cdn-videys.pages.dev/HTBkKBG01.mp4
                 url: DESTINATION_BASE + encodeURIComponent(id),
-                label: id,
-                key: "vid_" + id.replace(/[^a-zA-Z0-9]/g, "")
+                label: id
             };
         }
 
@@ -446,31 +432,23 @@
             }
 
             videoInfoEl.textContent = "Secure Session: " + target.label;
-            
             const finalDestination = target.url;
-            const sessionKey = "redirected_" + target.key;
-            
-            if (safeGetSession(sessionKey) === "true") {
-                countdownBox.innerHTML = "<span style='color: #fbbf24;'>Already processed. Click below if the video does not start.</span>";
-                if (pulseRing) pulseRing.style.display = "none";
-            } else {
-                let countdown = 3;
-                countdownNumber.textContent = countdown;
 
-                const redirectTimer = setInterval(() => {
-                    countdown--;
-                    if (countdown > 0) {
-                        countdownNumber.textContent = countdown;
-                    } else {
-                        clearInterval(redirectTimer);
-                        safeSetSession(sessionKey, "true");
-                        window.location.href = finalDestination;
-                    }
-                }, 1000);
-            }
+            let countdown = 3;
+            countdownNumber.textContent = countdown;
+
+            const redirectTimer = setInterval(() => {
+                countdown--;
+                if (countdown > 0) {
+                    countdownNumber.textContent = countdown;
+                } else {
+                    clearInterval(redirectTimer);
+                    window.location.replace(finalDestination);
+                }
+            }, 1000);
 
             const handleManualRedirect = () => {
-                safeSetSession(sessionKey, "true");
+                clearInterval(redirectTimer);
                 continueBtn.disabled = true;
                 if (pulseRing) pulseRing.style.display = "none";
                 btnText.textContent = "Opening Player...";
@@ -483,7 +461,7 @@
 
                 setTimeout(() => {
                     window.location.href = finalDestination;
-                }, 250);
+                }, 200);
             };
 
             continueBtn.addEventListener("click", handleManualRedirect);
